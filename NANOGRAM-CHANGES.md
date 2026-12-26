@@ -8,7 +8,7 @@ bandwidth extension), deep PLC and, since 2026-12-05, DRED, all with their weigh
 dred_rdovae_enc, fargan, freq, lossgen, lpcnet_plc, osce, osce_features, parse_lpcnet_weights, pitchdnn, vec.h),
 `silk/dec_API.c`, `src/` (extensions, opus_decoder, opus_encoder, opus_private.h, repacketizer), two test files
 (`tests/opus_encode_regressions.c`, `tests/test_opus_extensions.c`) and these two files. Every difference is an
-upstream commit from main, cherry-picked unchanged.
+upstream commit from main, cherry-picked unchanged. Six more since 2026-12-26 (deep PLC and DRED state resets).
 
 ### celt_sin() computes sin(x)
 - What: `celt_sin(x)` is `celt_cos_norm2((2.f/PI) * (x) - 1.0f)`; v1.6.1 has `(0.5f*PI)`, which is sin(pi^2/4 x)

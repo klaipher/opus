@@ -3,6 +3,18 @@
 Branch `nanogram`, the libopus of Nanogram for iOS, macOS and Android. Base: official tag v1.6.1 (22244de5). Newest first.
 What differs from upstream: [NANOGRAM-CHANGES.md](NANOGRAM-CHANGES.md).
 
+## 2026-12-26 - upstream deep PLC and DRED state resets from xiph main
+
+Six commits of xiph/opus main (2026-12-07 .. 2026-12-15, in no release tag), cherry-picked with `-x`, unchanged. They
+matter for calls: lost packets are concealed by deep PLC and DRED there.
+
+- 43d0cbc8 <- af3c8af9 "Make classical PLC usable again after DRED"
+- 1e991694 <- a8e93f5a "Clear deep PLC GRU state after a prediction gap"
+- 7c85e069 <- f5247d6f "Reset FARGAN state in fargan_cont() and lpcnet_plc_reset()"
+- 69b971a9 <- 7c734c1d "Reset PLC feature encoder state after an analysis gap"
+- 95408324 <- 85f943da "Reset deep PLC state before updating from CELT history"
+- c8010bfb <- 6f9b8fc0 "Remove unused PLC_SKIP_UPDATES macro"
+
 ## 2026-12-06 - upstream DRED, DNN and packet hardening from xiph main
 
 Why: the apps now decode DRED (Deep REDundancy) carried in received call packets, so the DRED parser and decoder, deep
