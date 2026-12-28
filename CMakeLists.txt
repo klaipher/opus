@@ -556,6 +556,22 @@ if(NOT OPUS_DISABLE_INTRINSICS)
     endif()
   endif()
 
+  # Apple arm64 targets whose baseline has no dot product (iOS apple-a12) pick the DNN kernels that use it at run time
+  # (armcpu.c asks sysctl FEAT_DotProd). A baseline that has it (macOS apple-m1) keeps its build as it was.
+  set(OPUS_APPLE_DOTPROD_RTCD FALSE)
+  if(COMPILER_SUPPORT_NEON AND OPUS_DNN AND APPLE AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND OPUS_MAY_HAVE_NEON AND NOT MSVC)
+    include(CheckCSourceCompiles)
+    check_c_source_compiles("
+#ifdef __ARM_FEATURE_DOTPROD
+#error the baseline has the dot product
+#endif
+int main(void) { return 0; }" OPUS_BASELINE_LACKS_DOTPROD)
+    if(OPUS_BASELINE_LACKS_DOTPROD)
+      set(OPUS_APPLE_DOTPROD_RTCD TRUE)
+      set(RUNTIME_CPU_CAPABILITY_DETECTION 1)
+    endif()
+  endif()
+
   if(COMPILER_SUPPORT_NEON)
     if(OPUS_MAY_HAVE_NEON)
       if(RUNTIME_CPU_CAPABILITY_DETECTION)
@@ -572,6 +588,13 @@ if(NOT OPUS_DISABLE_INTRINSICS)
                                  PRIVATE
                                  OPUS_ARM_MAY_HAVE_NEON
                                  OPUS_ARM_MAY_HAVE_NEON_INTR)
+    endif()
+
+    if(OPUS_APPLE_DOTPROD_RTCD)
+      # Only this file is built for the dot product; it is reached only through the run-time table.
+      add_sources_group(opus lpcnet ${dnn_sources_arm_dotprod})
+      set_source_files_properties(${dnn_sources_arm_dotprod} PROPERTIES COMPILE_OPTIONS "-march=armv8.2-a+dotprod")
+      target_compile_definitions(opus PRIVATE OPUS_ARM_MAY_HAVE_DOTPROD)
     endif()
 
     add_sources_group(opus celt ${celt_sources_arm_neon_intr})

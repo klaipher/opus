@@ -182,7 +182,8 @@ static opus_uint32 opus_cpu_capabilities(void)
   }
 #endif
 
-#if defined(OPUS_ARM_PRESUME_AARCH64_NEON_INTR)
+/* CMake defines OPUS_ARM_PRESUME_NEON_INTR, not the AARCH64 name: without it arch stops below NEON and dot product */
+#if defined(OPUS_ARM_PRESUME_AARCH64_NEON_INTR) || defined(OPUS_ARM_PRESUME_NEON_INTR)
   flags |= OPUS_CPU_ARM_EDSP_FLAG | OPUS_CPU_ARM_MEDIA_FLAG | OPUS_CPU_ARM_NEON_FLAG;
 # if defined(OPUS_ARM_PRESUME_DOTPROD)
   flags |= OPUS_CPU_ARM_DOTPROD_FLAG;
