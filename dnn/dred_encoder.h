@@ -38,6 +38,16 @@
 
 #define RESAMPLING_ORDER 8
 
+/* NANOGRAM: DRED on demand (dred_compute_latents). The history is the input of the last blocks of 20 ms at 16 kHz:
+   DRED_NUM_REDUNDANCY_FRAMES of them are all the redundancy a packet can carry, the ones before them warm up the
+   recurrent state after its reset. */
+#ifndef DRED_HISTORY_WARMUP_BLOCKS
+#define DRED_HISTORY_WARMUP_BLOCKS 25
+#endif
+#define DRED_HISTORY_BLOCKS (DRED_NUM_REDUNDANCY_FRAMES + DRED_HISTORY_WARMUP_BLOCKS)
+/* How long the latents are still computed after the last packet that wanted DRED: 5 s, in 16 kHz samples. */
+#define DRED_ON_DEMAND_HOLD (5*16000)
+
 typedef struct {
     RDOVAEEnc model;
     LPCNetEncState lpcnet_enc_state;
@@ -56,6 +66,13 @@ typedef struct {
     int latents_buffer_fill;
     float state_buffer[DRED_MAX_FRAMES * DRED_STATE_DIM];
     float resample_mem[RESAMPLING_ORDER + 1];
+    /* NANOGRAM: DRED on demand. */
+    float history[DRED_HISTORY_BLOCKS * DRED_DFRAME_SIZE];
+    int history_pos;
+    int history_count;
+    /* Blocks went into the history without latents since the last ones were computed. */
+    int history_pending;
+    int hold;
 } DREDEnc;
 
 int dred_encoder_load_model(DREDEnc* enc, const void *data, int len);
@@ -64,7 +81,11 @@ void dred_encoder_reset(DREDEnc* enc);
 
 void dred_deinit_encoder(DREDEnc *enc);
 
-void dred_compute_latents(DREDEnc *enc, const float *pcm, int frame_size, int extra_delay, int arch);
+/* NANOGRAM: with on_demand 0 the latents of every block are computed, as upstream. With on_demand 1 they are computed
+   only while the packets want DRED (wanted, and DRED_ON_DEMAND_HOLD after); otherwise the input is only kept, and
+   the latents are made from it on the first call that wants them again. */
+void dred_compute_latents(DREDEnc *enc, const float *pcm, int frame_size, int extra_delay, int on_demand, int wanted, int arch);
+void dred_forget_history(DREDEnc *enc);
 
 int dred_encode_silk_frame(DREDEnc *enc, unsigned char *buf, int max_chunks, int max_bytes, int q0, int dQ, int qmax, unsigned char *activity_mem, int arch);
 

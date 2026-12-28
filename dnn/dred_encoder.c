@@ -87,7 +87,7 @@ void dred_encoder_init(DREDEnc* enc, opus_int32 Fs, int channels)
     dred_encoder_reset(enc);
 }
 
-static void dred_process_frame(DREDEnc *enc, int arch)
+static void dred_process_frame(DREDEnc *enc, const float *block, int arch)
 {
     float feature_buffer[2 * 36];
     float input_buffer[2*DRED_NUM_FEATURES] = {0};
@@ -98,8 +98,8 @@ static void dred_process_frame(DREDEnc *enc, int arch)
     OPUS_MOVE(enc->state_buffer + DRED_STATE_DIM, enc->state_buffer, (DRED_MAX_FRAMES - 1) * DRED_STATE_DIM);
 
     /* calculate LPCNet features */
-    lpcnet_compute_single_frame_features_float(&enc->lpcnet_enc_state, enc->input_buffer, feature_buffer, arch);
-    lpcnet_compute_single_frame_features_float(&enc->lpcnet_enc_state, enc->input_buffer + DRED_FRAME_SIZE, feature_buffer + 36, arch);
+    lpcnet_compute_single_frame_features_float(&enc->lpcnet_enc_state, block, feature_buffer, arch);
+    lpcnet_compute_single_frame_features_float(&enc->lpcnet_enc_state, block + DRED_FRAME_SIZE, feature_buffer + 36, arch);
 
     /* prepare input buffer (discard LPC coefficients) */
     OPUS_COPY(input_buffer, feature_buffer, DRED_NUM_FEATURES);
@@ -108,6 +108,37 @@ static void dred_process_frame(DREDEnc *enc, int arch)
     /* run RDOVAE encoder */
     dred_rdovae_encode_dframe(&enc->rdovae_enc, &enc->model, enc->latents_buffer, enc->state_buffer, input_buffer, arch);
     enc->latents_buffer_fill = IMIN(enc->latents_buffer_fill+1, DRED_NUM_REDUNDANCY_FRAMES);
+}
+
+/* NANOGRAM: DRED on demand. */
+void dred_forget_history(DREDEnc *enc)
+{
+    enc->history_pos = 0;
+    enc->history_count = 0;
+    enc->history_pending = 0;
+    enc->hold = 0;
+}
+
+static void dred_keep_block(DREDEnc *enc, const float *block)
+{
+    OPUS_COPY(&enc->history[enc->history_pos * DRED_DFRAME_SIZE], block, DRED_DFRAME_SIZE);
+    enc->history_pos = (enc->history_pos + 1) % DRED_HISTORY_BLOCKS;
+    enc->history_count = IMIN(enc->history_count + 1, DRED_HISTORY_BLOCKS);
+}
+
+/* The latents of the kept blocks, from a reset state: what a sender that never stopped would have now, but for what the
+   recurrent state remembers from before the history. */
+static void dred_replay_history(DREDEnc *enc, int arch)
+{
+    int i;
+    int start = (enc->history_pos - enc->history_count + DRED_HISTORY_BLOCKS) % DRED_HISTORY_BLOCKS;
+    lpcnet_encoder_init(&enc->lpcnet_enc_state);
+    DRED_rdovae_init_encoder(&enc->rdovae_enc);
+    enc->latents_buffer_fill = 0;
+    for (i=0;i<enc->history_count;i++) {
+        dred_process_frame(enc, &enc->history[((start + i) % DRED_HISTORY_BLOCKS) * DRED_DFRAME_SIZE], arch);
+    }
+    enc->history_pending = 0;
 }
 
 void filter_df2t(const float *in, float *out, int len, float b0, const float *b, const float *a, int order, float *mem)
@@ -208,11 +239,19 @@ static void dred_convert_to_16k(DREDEnc *enc, const float *in, int in_len, float
     }
 }
 
-void dred_compute_latents(DREDEnc *enc, const float *pcm, int frame_size, int extra_delay, int arch)
+void dred_compute_latents(DREDEnc *enc, const float *pcm, int frame_size, int extra_delay, int on_demand, int wanted, int arch)
 {
     int curr_offset16k;
     int frame_size16k = frame_size * 16000 / enc->Fs;
+    int defer = 0;
     celt_assert(enc->loaded);
+    if (on_demand) {
+        if (wanted) enc->hold = DRED_ON_DEMAND_HOLD;
+        else enc->hold = IMAX(0, enc->hold - frame_size16k);
+        defer = !wanted && enc->hold == 0;
+    }
+    /* Before this call's blocks, so that the latents are complete even when the call finishes none. */
+    if (!defer && enc->history_pending) dred_replay_history(enc, arch);
     curr_offset16k = 40 + extra_delay*16000/enc->Fs - enc->input_buffer_fill;
     enc->dred_offset = (int)floor((curr_offset16k+20.f)/40.f);
     enc->latent_offset = 0;
@@ -226,7 +265,9 @@ void dred_compute_latents(DREDEnc *enc, const float *pcm, int frame_size, int ex
         if (enc->input_buffer_fill >= 2*DRED_FRAME_SIZE)
         {
             curr_offset16k += 320;
-            dred_process_frame(enc, arch);
+            if (on_demand) dred_keep_block(enc, enc->input_buffer);
+            if (defer) enc->history_pending = 1;
+            else dred_process_frame(enc, enc->input_buffer, arch);
             enc->input_buffer_fill -= 2*DRED_FRAME_SIZE;
             OPUS_MOVE(&enc->input_buffer[0], &enc->input_buffer[2*DRED_FRAME_SIZE], enc->input_buffer_fill);
             /* 15 ms (6*2.5 ms) is the ideal offset for DRED because it corresponds to our vocoder look-ahead. */

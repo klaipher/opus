@@ -171,6 +171,8 @@ extern "C" {
 #define OPUS_GET_IN_DTX_REQUEST              4049
 #define OPUS_SET_DRED_DURATION_REQUEST 4050
 #define OPUS_GET_DRED_DURATION_REQUEST 4051
+/* NANOGRAM: not upstream. */
+#define OPUS_SET_DRED_ON_DEMAND_REQUEST 11900
 #define OPUS_SET_DNN_BLOB_REQUEST 4052
 /*#define OPUS_GET_DNN_BLOB_REQUEST 4053 */
 #define OPUS_SET_OSCE_BWE_REQUEST 4054
@@ -653,6 +655,12 @@ extern "C" {
 /** Gets the encoder's configured Deep Redundancy (DRED) maximum number of frames.
   * @hideinitializer */
 #define OPUS_GET_DRED_DURATION(x) OPUS_GET_DRED_DURATION_REQUEST, opus_check_int_ptr(x)
+
+/** NANOGRAM, not upstream: if 1, the encoder computes its DRED data only while its packets carry DRED (the loss figure
+  * gives it bits), and for a few seconds after; otherwise it keeps the input and makes the data from it when the loss
+  * appears. 0 (the default) computes it for every frame. Needs a libopus built with DRED.
+  * @hideinitializer */
+#define OPUS_SET_DRED_ON_DEMAND(x) OPUS_SET_DRED_ON_DEMAND_REQUEST, opus_check_int(x)
 
 /** Provide external DNN weights from binary object (only when explicitly built without the weights)
   * @hideinitializer */

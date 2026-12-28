@@ -101,6 +101,9 @@ struct OpusEncoder {
     int          arch;
     int          use_dtx;                 /* general DTX for both SILK and CELT */
     int          fec_config;
+#ifdef ENABLE_DRED
+    int          dred_on_demand;          /* NANOGRAM: OPUS_SET_DRED_ON_DEMAND */
+#endif
 #ifndef DISABLE_FLOAT_API
     TonalityAnalysisState analysis;
 #endif
@@ -2034,13 +2037,17 @@ static opus_int32 opus_encode_frame_native(OpusEncoder *st, const opus_res *pcm,
     if ( st->dred_duration > 0 && st->dred_encoder.loaded ) {
         int frame_size_400Hz;
         /* DRED Encoder */
-        dred_compute_latents( &st->dred_encoder, &pcm_buf[total_buffer*st->channels], frame_size, total_buffer, st->arch );
+        /* NANOGRAM: DRED is added to a VBR packet only with at least one chunk (dred_target_chunks); CBR fills the
+           space the packet has left whatever the chunks are, so there the latents are always wanted. */
+        dred_compute_latents( &st->dred_encoder, &pcm_buf[total_buffer*st->channels], frame_size, total_buffer,
+              st->dred_on_demand, !st->use_vbr || st->dred_target_chunks > 0, st->arch );
         frame_size_400Hz = frame_size*400/st->Fs;
         OPUS_MOVE(&st->activity_mem[frame_size_400Hz], st->activity_mem, 4*DRED_MAX_FRAMES-frame_size_400Hz);
         for (i=0;i<frame_size_400Hz;i++)
            st->activity_mem[i] = activity;
     } else {
         st->dred_encoder.latents_buffer_fill = 0;
+        dred_forget_history( &st->dred_encoder );
         OPUS_CLEAR(st->activity_mem, 4*DRED_MAX_FRAMES);
     }
 #endif
@@ -3210,6 +3217,17 @@ int opus_encoder_ctl(OpusEncoder *st, int request, ...)
             }
             st->dred_duration = value;
             st->silk_mode.useDRED = !!value;
+        }
+        break;
+        /* NANOGRAM: compute the DRED latents only while packets carry DRED; off by default. */
+        case OPUS_SET_DRED_ON_DEMAND_REQUEST:
+        {
+            opus_int32 value = va_arg(ap, opus_int32);
+            if(value<0 || value>1)
+            {
+               goto bad_arg;
+            }
+            st->dred_on_demand = value;
         }
         break;
         case OPUS_GET_DRED_DURATION_REQUEST:

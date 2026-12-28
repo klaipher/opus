@@ -3,6 +3,32 @@
 Branch `nanogram`, the libopus of Nanogram for iOS, macOS and Android. Base: official tag v1.6.1 (22244de5). Newest first.
 What differs from upstream: [NANOGRAM-CHANGES.md](NANOGRAM-CHANGES.md).
 
+## 2026-12-28 - DRED on demand (off unless asked for)
+
+Why: with DRED enabled and no packet loss reported, the sender computed DRED features and latents on every frame and put
+none of them into a packet.
+
+- New encoder CTL `OPUS_SET_DRED_ON_DEMAND(x)` (request 11900, ours), 0 by default: nothing changes until it is set.
+- With 1, while no redundancy is wanted the encoder only keeps the last 77 blocks of 20 ms of input. When redundancy is
+  wanted again it resets the feature and RDOVAE encoder states and replays them, so the first packet with a loss figure
+  carries DRED with the same reach. It keeps computing for 5 s after the last wanted packet. CBR always computes.
+- `dnn/dred_encoder.{c,h}`, `src/opus_encoder.c`, `include/opus_defines.h`. Each encoder grows by about 99 KB whether the
+  CTL is set or not.
+- Checked on an M-series host: packets equal to the previous commit with the CTL off, and equal on clean and
+  constant-loss streams with it on; after a loss onset the DRED coverage and the decoded spectrum match within 0.03 dB.
+  opus ctest 6/6. The replay costs one frame several ms of CPU. Not run on a device.
+
+## 2026-12-28 - run-time dot product on Apple arm64
+
+Why: the iOS build targets `apple-a12`, so deep PLC and DRED ran an emulated dot product on every iPhone.
+
+- `CMakeLists.txt`: on an Apple arm64 target whose baseline lacks `__ARM_FEATURE_DOTPROD`, enable RTCD and build
+  `dnn/arm/nnet_dotprod.c` with `-march=armv8.2-a+dotprod`.
+- `celt/arm/armcpu.c`: the Apple branch presumes NEON also from `OPUS_ARM_PRESUME_NEON_INTR`, else `arch` would stay
+  below NEON.
+- A12 keeps the same NEON code through the function table. Decoded PCM on the host is equal to an `apple-a12` build of
+  the previous commit and to an `apple-a13` build. Not run on a device. macOS (`apple-m1`) and Android are unchanged.
+
 ## 2026-12-26 - upstream deep PLC and DRED state resets from xiph main
 
 Six commits of xiph/opus main (2026-12-07 .. 2026-12-15, in no release tag), cherry-picked with `-x`, unchanged. They

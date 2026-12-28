@@ -9,6 +9,32 @@ dred_rdovae_enc, fargan, freq, lossgen, lpcnet_plc, osce, osce_features, parse_l
 `silk/dec_API.c`, `src/` (extensions, opus_decoder, opus_encoder, opus_private.h, repacketizer), two test files
 (`tests/opus_encode_regressions.c`, `tests/test_opus_extensions.c`) and these two files. Every difference is an
 upstream commit from main, cherry-picked unchanged. Six more since 2026-12-26 (deep PLC and DRED state resets).
+One change of our own since 2026-12-28 (`CMakeLists.txt`, `celt/arm/armcpu.c`): run-time dot product on Apple.
+A second one the same day: DRED computed on demand (`dnn/dred_encoder.*`, `src/opus_encoder.c`, `include/opus_defines.h`).
+
+### DRED computed on demand (ours, not upstream)
+- What: `OPUS_SET_DRED_ON_DEMAND` (request 11900, default 0). While set and no DRED bits are planned, the DRED encoder
+  stores input blocks instead of computing features and latents, and replays them when bits are planned again.
+- Why: sender CPU on clean links.
+- Where: `dnn/dred_encoder.c`, `dnn/dred_encoder.h`, `src/opus_encoder.c`, `include/opus_defines.h`. Set by klaipher/webrtc
+  (`WebRtcOpus_SetDredOnDemand`); the smoke test is in klaipher/nanogram (`third-party/opus/tests`).
+- Upstream: no.
+- Sync: keep the request number out of upstream's range (check `include/opus_defines.h` after a merge) and re-apply the
+  deferral around `dred_compute_latents()`.
+
+### Run-time dot product for the DNN kernels on Apple arm64 (ours, not upstream)
+- What: when an Apple arm64 target has no dot product in its baseline (iOS `apple-a12`), CMake enables run-time CPU
+  detection, builds `dnn/arm/nnet_dotprod.c` alone with `-march=armv8.2-a+dotprod` and defines
+  `OPUS_ARM_MAY_HAVE_DOTPROD`; `opus_select_arch()` asks sysctl `hw.optional.arm.FEAT_DotProd`. The Apple branch of
+  `armcpu.c` also accepts `OPUS_ARM_PRESUME_NEON_INTR` (the name CMake defines). A baseline that has the dot product
+  (macOS `apple-m1`, the arm64 simulator) builds as before; Android and every other system are untouched.
+- Why: deep PLC, DRED and OSCE ran an emulated dot product on every iPhone. Measured on an M-series host: about 29%
+  fewer instructions in those paths.
+- Where: `CMakeLists.txt` (`OPUS_APPLE_DOTPROD_RTCD`), `celt/arm/armcpu.c`.
+- Upstream: no (upstream's CMake has no dot product sources at all, so its Android CMake build has the same gap).
+- Sync: keep until upstream's CMake dispatches on Apple. Check: nanogram-deps `opus/host-verify.sh` (builds for
+  `apple-a12`: `sdot` only in `*_dotprod` objects, `opus_select_arch()` is 4, PCM equal to an `apple-a13` build). Never
+  raise the baseline to `apple-a13`: A12 iPads run the app.
 
 ### celt_sin() computes sin(x)
 - What: `celt_sin(x)` is `celt_cos_norm2((2.f/PI) * (x) - 1.0f)`; v1.6.1 has `(0.5f*PI)`, which is sin(pi^2/4 x)
