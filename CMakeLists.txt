@@ -573,17 +573,17 @@ int main(void) { return 0; }" OPUS_BASELINE_LACKS_DOTPROD)
   endif()
 
   if(COMPILER_SUPPORT_NEON)
-    if(OPUS_MAY_HAVE_NEON)
-      if(RUNTIME_CPU_CAPABILITY_DETECTION)
+    if(OPUS_MAY_HAVE_NEON OR OPUS_PRESUME_NEON)
+      if(OPUS_MAY_HAVE_NEON AND RUNTIME_CPU_CAPABILITY_DETECTION)
         message(STATUS "OPUS_MAY_HAVE_NEON enabling runtime detection")
         target_compile_definitions(opus PRIVATE OPUS_HAVE_RTCD)
         add_sources_group(opus celt ${celt_sources_arm_rtcd})
         add_sources_group(opus silk ${silk_sources_arm_rtcd})
         add_sources_group(opus lpcnet ${dnn_sources_arm_rtcd})
-      else()
-        message(ERROR "Runtime cpu capability detection needed for MAY_HAVE_NEON")
+      elseif(NOT OPUS_PRESUME_NEON)
+        message(FATAL_ERROR "NEON requires a baseline guarantee or runtime CPU detection")
       endif()
-      # Do runtime check for NEON
+      # Both direct and dispatched calls need the intrinsic declarations.
       target_compile_definitions(opus
                                  PRIVATE
                                  OPUS_ARM_MAY_HAVE_NEON
