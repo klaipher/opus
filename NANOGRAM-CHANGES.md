@@ -91,3 +91,7 @@ A second one the same day: DRED computed on demand (`dnn/dred_encoder.*`, `src/o
 - Sync: drop the fork for the first official tag that contains all of these and f1afc422 and 228a0f85
   (`git tag --contains <sha>` for each). Check: `git cherry -v <tag> nanogram` marks no code commit with a `+` (only
   the records commits).
+
+## Baseline Arm intrinsics (2026-12-31, 07e5a2f81)
+
+CMakeLists.txt keeps the NEON declarations for both direct and runtime-dispatched kernels. The Apple dot-product probe still selects dispatch on older devices. When syncing with xiph, check both the baseline and runtime targets and keep this upstreamable fix until both paths are covered.

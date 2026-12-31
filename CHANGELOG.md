@@ -3,6 +3,10 @@
 Branch `nanogram`, the libopus of Nanogram for iOS, macOS and Android. Base: official tag v1.6.1 (22244de5). Newest first.
 What differs from upstream: [NANOGRAM-CHANGES.md](NANOGRAM-CHANGES.md).
 
+## 2026-12-31 - Arm feature selection in CMake
+
+- Keep intrinsic declarations available when NEON is guaranteed by the target. Only targets requiring dispatch need runtime CPU detection. An unsupported configuration fails during configuration (07e5a2f81).
+
 ## 2026-12-28 - DRED on demand (off unless asked for)
 
 Why: with DRED enabled and no packet loss reported, the sender computed DRED features and latents on every frame and put
